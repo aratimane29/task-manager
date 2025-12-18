@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Task Planner</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #1976d2;
+            --secondary: #f5f5f5;
+            --text: #333;
+            --border: #ddd;
+            --high: #f44336;
+            --medium: #ff9800;
+            --low: #4caf50;
+            --completed: #9e9e9e;
+            --dark-bg: #121212;
+            --dark-text: #e0e0e0;
+        }
+        body {
+            font-family: 'Roboto', sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: var(--secondary);
+            color: var(--text);
+            transition: background 0.3s, color 0.3s;
+        }
+        body.dark {
+            background: var(--dark-bg);
+            color: var(--dark-text);
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            overflow: hidden;
+            transition: background 0.3s;
+        }
+        body.dark .container {
+            background: #1e1e1e;
+        }
+        header {
+            background: var(--primary);
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        .toggle-dark {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1.5em;
+            cursor: pointer;
+        }
+        .form-section {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+        }
+        .form-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        input, select, textarea {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-size: 1em;
+        }
+        button {
+            padding: 10px 20px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #1565c0;
+        }
+        .filters {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .task-list {
+            padding: 20px;
+        }
+        .task {
+            display: flex;
+            align-items: center;
+            padding: 15px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            margin-bottom: 10px;
+            background: white;
+            transition: all 0.3s;
+        }
+        body.dark .task {
+            background: #2a2a2a;
+            border-color: #444;
+        }
+        .task.completed {
+            opacity: 0.6;
+            text-decoration: line-through;
+        }
+        .task.high { border-left: 5px solid var(--high); }
+        .task.medium { border-left: 5px solid var(--medium); }
+        .task.low { border-left: 5px solid var(--low); }
+        .task.overdue { background: #ffebee; }
+        body.dark .task.overdue { background: #3e2723; }
+        .task-checkbox {
+            margin-right: 10px;
+        }
+        .task-details {
+            flex: 1;
+        }
+        .task-actions {
+            display: flex;
+            gap: 10px;
+        }
+        .task-actions button {
+            background: none;
+            border: none;
+            color: var(--primary);
+            cursor: pointer;
+        }
+        .task-actions button:hover {
+            color: #1565c0;
+        }
+        @media (max-width: 600px) {
+            .form-group, .filters {
+                flex-direction: column;
+            }
+            .task {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            .task-actions {
+                margin-top: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1><i class="fas fa-tasks"></i> Student Task Planner</h1>
+            <button class="toggle-dark" onclick="toggleDarkMode()"><i class="fas fa-moon"></i></button>
+        </header>
+        <div class="form-section">
+            <h2>Add New Task</h2>
+            <div class="form-group">
+                <input type="text" id="task-name" placeholder="Task Name" required>
+                <textarea id="task-desc" placeholder="Description (optional)"></textarea>
+            </div>
+            <div class="form-group">
+                <select id="task-priority">
+                    <option value="low">Low Priority</option>
+                    <option value="medium">Medium Priority</option>
+                    <option value="high">High Priority</option>
+                </select>
+                <input type="date" id="task-due">
+                <button onclick="addTask()">Add Task</button>
+            </div>
+        </div>
+        <div class="filters">
+            <input type="text" id="search" placeholder="Search tasks..." oninput="filterTasks()">
+            <select id="filter-priority" onchange="filterTasks()">
+                <option value="">All Priorities</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+            </select>
+            <select id="filter-status" onchange="filterTasks()">
+                <option value="">All Status</option>
+                <option value="pending">Pending</option>
+                <option value="completed">Completed</option>
+            </select>
+            <select id="sort-by" onchange="sortTasks()">
+                <option value="due">Sort by Due Date</option>
+                <option value="priority">Sort by Priority</option>
+            </select>
+        </div>
+        <div class="task-list" id="task-list"></div>
+    </div>
+
+    <script>
+        // IndexedDB setup
+let db;
+const request = indexedDB.open('TaskPlannerDB', 1);
+
+request.onerror = () => console.error('IndexedDB error');
+request.onsuccess = () => {
+    db = request.result;
+    loadTasks();  // Load tasks on startup
+};
+
+request.onupgradeneeded = (event) => {
+    db = event.target.result;
+    const objectStore = db.createObjectStore('tasks', { keyPath: 'id', autoIncrement: true });
+    objectStore.createIndex('name', 'name', { unique: false });
+    objectStore.createIndex('priority', 'priority', { unique: false });
+    objectStore.createIndex('completed', 'completed', { unique: false });
+};
+
+let tasks = [];
+let isDark = localStorage.getItem('darkMode') === 'true';
+
+if (isDark) document.body.classList.add('dark');
+
+function toggleDarkMode() {
+    isDark = !isDark;
+    document.body.classList.toggle('dark');
+    localStorage.setItem('darkMode', isDark);
+}
+
+function loadTasks() {
+    const transaction = db.transaction(['tasks'], 'readonly');
+    const objectStore = transaction.objectStore('tasks');
+    const request = objectStore.getAll();
+    request.onsuccess = () => {
+        tasks = request.result;
+        renderTasks();
+    };
+}
+
+function saveTask(task) {
+    const transaction = db.transaction(['tasks'], 'readwrite');
+    const objectStore = transaction.objectStore('tasks');
+    objectStore.add(task);
+    tasks.push(task);
+    renderTasks();
+}
+
+function updateTask(id, updates) {
+    const transaction = db.transaction(['tasks'], 'readwrite');
+    const objectStore = transaction.objectStore('tasks');
+    const request = objectStore.get(id);
+    request.onsuccess = () => {
+        const task = request.result;
+        Object.assign(task, updates);
+        objectStore.put(task);
+        const index = tasks.findIndex(t => t.id === id);
+        if (index > -1) Object.assign(tasks[index], updates);
+        renderTasks();
+    };
+}
+
+function deleteTaskDB(id) {
+    const transaction = db.transaction(['tasks'], 'readwrite');
+    const objectStore = transaction.objectStore('tasks');
+    objectStore.delete(id);
+    tasks = tasks.filter(t => t.id !== id);
+    renderTasks();
+}
+
+function addTask() {
+    const name = document.getElementById('task-name').value.trim();
+    if (!name) return alert('Task name is required!');
+    const desc = document.getElementById('task-desc').value;
+    const priority = document.getElementById('task-priority').value;
+    const due = document.getElementById('task-due').value;
+    const task = { name, desc, priority, due, completed: false };
+    saveTask(task);
+    document.getElementById('task-name').value = '';
+    document.getElementById('task-desc').value = '';
+    document.getElementById('task-due').value = '';
+}
+
+function toggleComplete(id) {
+    updateTask(id, { completed: !tasks.find(t => t.id === id).completed });
+}
+
+function editTask(id) {
+    const task = tasks.find(t => t.id === id);
+    const newName = prompt('Edit Task Name:', task.name);
+    if (newName) {
+        const newDesc = prompt('Edit Description:', task.desc);
+        const newDue = prompt('Edit Due Date (YYYY-MM-DD):', task.due);
+        updateTask(id, { name: newName, desc: newDesc, due: newDue });
+    }
+}
+
+function renderTasks() {
+    const list = document.getElementById('task-list');
+    list.innerHTML = '';
+    tasks.forEach(task => {
+        const taskEl = document.createElement('div');
+        taskEl.className = `task ${task.priority} ${task.completed ? 'completed' : ''}`;
+        if (task.due && new Date(task.due) < new Date() && !task.completed) taskEl.classList.add('overdue');
+        taskEl.innerHTML = `
+            <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''} onchange="toggleComplete(${task.id})">
+            <div class="task-details">
+                <strong>${task.name}</strong>
+                ${task.desc ? `<p>${task.desc}</p>` : ''}
+                ${task.due ? `<small>Due: ${new Date(task.due).toLocaleDateString()}</small>` : ''}
+            </div>
+            <div class="task-actions">
+                <button onclick="editTask(${task.id})"><i class="fas fa-edit"></i></button>
+                <button onclick="deleteTaskDB(${task.id})"><i class="fas fa-trash"></i></button>
+            </div>
+        `;
+        list.appendChild(taskEl);
+    });
+}
+
+function filterTasks() {
+    const search = document.getElementById('search').value.toLowerCase();
+    const priority = document.getElementById('filter-priority').value;
+    const status = document.getElementById('filter-status').value;
+    const filtered = tasks.filter(task => {
+        return (task.name.toLowerCase().includes(search)) &&
+               (!priority || task.priority === priority) &&
+               (!status || (status === 'completed' ? task.completed : !task.completed));
+    });
+    renderFiltered(filtered);
+}
+
+function sortTasks() {
+    const sortBy = document.getElementById('sort-by').value;
+    if (sortBy === 'due') {
+        tasks.sort((a, b) => new Date(a.due || '9999-12-31') - new Date(b.due || '9999-12-31'));
+    } else {
+        const order = { high: 3, medium: 2, low: 1 };
+        tasks.sort((a, b) => order[b.priority] - order[a.priority]);
+    }
+    renderTasks();
+}
+
+function renderFiltered(filtered) {
+    const list = document.getElementById('task-list');
+    list.innerHTML = '';
+    filtered.forEach(task => {
+        const taskEl = document.createElement('div');
+        taskEl.className = `task ${task.priority} ${task.completed ? 'completed' : ''}`;
+        if (task.due && new Date(task.due) < new Date() && !task.completed) taskEl.classList.add('overdue');
+        taskEl.innerHTML = `
+            <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''} onchange="toggleComplete(${task.id})">
+            <div class="task-details">
+                <strong>${task.name}</strong>
+                ${task.desc ? `<p>${task.desc}</p>` : ''}
+                ${task.due ? `<small>Due: ${new Date(task.due).toLocaleDateString()}</small>` : ''}
+            </div>
+            <div class="task-actions">
+                <button onclick="editTask(${task.id})"><i class="fas fa-edit"></i></button>
+                <button onclick="deleteTaskDB(${task.id})"><i class="fas fa-trash"></i></button>
+            </div>
+        `;
+        list.appendChild(taskEl);
+    });
+}
+    </script>
+</body>
+</html>
